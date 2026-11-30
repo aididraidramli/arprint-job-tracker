@@ -4,6 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>One Sixth Manufacturing — Job Tracker</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <style>
   :root{
     --navy:#0b1220;
@@ -18,114 +21,108 @@
   html,body{height:100%;background:var(--navy);font-family:'Helvetica Neue',Arial,sans-serif;color:#fff;}
   .app{display:flex;height:100vh;overflow:hidden;}
 
+  /* LOGIN SCREEN */
+  .login-screen{
+    display:flex;align-items:center;justify-content:center;height:100vh;width:100%;
+    background:radial-gradient(circle at 30% 20%, rgba(212,175,55,0.08), transparent 50%), var(--navy);
+  }
+  .login-box{
+    background:var(--panel);border:1px solid var(--border);border-radius:18px;
+    padding:36px;width:360px;
+  }
+  .login-logo{display:flex;align-items:center;gap:12px;margin-bottom:28px;}
+  .login-logo img{width:46px;height:46px;object-fit:cover;border-radius:9px;}
+  .login-logo-text{font-size:15px;font-weight:800;line-height:1.3;}
+  .login-logo-text span{color:var(--gold);}
+  .login-sub{color:rgba(255,255,255,0.4);font-size:11px;letter-spacing:1px;}
+  .field{margin-bottom:14px;}
+  .field label{display:block;font-size:11px;color:rgba(255,255,255,0.5);font-weight:700;margin-bottom:6px;letter-spacing:0.5px;text-transform:uppercase;}
+  .field input, .field select{
+    width:100%;background:#0d1420;border:1px solid var(--border);border-radius:9px;
+    padding:11px 13px;color:#fff;font-size:14px;font-family:inherit;
+  }
+  .btn{
+    background:var(--gold);color:#17120a;border:none;padding:12px 20px;border-radius:9px;
+    font-weight:700;font-size:14px;cursor:pointer;width:100%;margin-top:6px;
+  }
+  .btn-ghost{
+    background:transparent;color:rgba(255,255,255,0.75);border:1px solid var(--border);
+    padding:11px 18px;border-radius:9px;font-weight:600;font-size:14px;cursor:pointer;
+  }
+  .login-error{color:#ff8a8a;font-size:13px;margin-top:10px;min-height:16px;}
+  .login-loading{color:rgba(255,255,255,0.4);font-size:13px;text-align:center;padding:40px;}
+
   /* SIDEBAR */
   .sidebar{
     width:280px;min-width:280px;background:var(--navy2);border-right:1px solid var(--border);
     display:flex;flex-direction:column;overflow-y:auto;
   }
-  .sidebar-brand{
-    display:flex;align-items:center;gap:10px;padding:20px 18px;border-bottom:1px solid var(--border);
-  }
+  .sidebar-brand{display:flex;align-items:center;gap:10px;padding:20px 18px;border-bottom:1px solid var(--border);}
   .sidebar-brand img{width:40px;height:40px;object-fit:cover;border-radius:8px;}
   .sidebar-brand-text{font-size:14px;font-weight:800;line-height:1.25;}
   .sidebar-brand-text span{color:var(--gold);}
   .sidebar-sub{color:rgba(255,255,255,0.4);font-size:11px;letter-spacing:1px;}
+  .sidebar-user{
+    padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;
+  }
+  .sidebar-user-name{font-size:13px;font-weight:700;}
+  .sidebar-user-role{color:var(--gold);font-size:10.5px;font-weight:700;letter-spacing:0.5px;}
+  .logout-btn{background:none;border:none;color:rgba(255,255,255,0.4);cursor:pointer;font-size:12px;}
+  .logout-btn:hover{color:#ff8a8a;}
 
   .dept{border-bottom:1px solid var(--border);}
-  .dept-head{
-    display:flex;align-items:center;justify-content:space-between;
-    padding:13px 18px;cursor:pointer;user-select:none;
-  }
+  .dept-head{display:flex;align-items:center;justify-content:space-between;padding:13px 18px;cursor:pointer;user-select:none;}
   .dept-head:hover{background:rgba(255,255,255,0.03);}
   .dept-name{font-size:12.5px;font-weight:800;letter-spacing:1px;color:rgba(255,255,255,0.75);text-transform:uppercase;}
   .dept-chevron{color:rgba(255,255,255,0.35);font-size:11px;transition:transform 0.15s ease;}
   .dept.open .dept-chevron{transform:rotate(90deg);}
   .dept-boards{display:none;padding:2px 10px 10px;}
   .dept.open .dept-boards{display:block;}
-  .board-item{
-    display:flex;align-items:center;justify-content:space-between;
-    padding:9px 14px;border-radius:8px;cursor:pointer;margin-bottom:3px;
-  }
+  .board-item{display:flex;align-items:center;justify-content:space-between;padding:9px 14px;border-radius:8px;cursor:pointer;margin-bottom:3px;}
   .board-item:hover{background:rgba(255,255,255,0.04);}
   .board-item.active{background:rgba(212,175,55,0.14);}
   .board-item-name{font-size:13px;color:rgba(255,255,255,0.8);display:flex;align-items:center;gap:8px;}
   .board-dot{width:7px;height:7px;border-radius:50%;background:var(--silver);}
   .board-item.active .board-item-name{color:var(--gold);font-weight:700;}
-  .board-badges{display:flex;gap:5px;}
-  .badge-mini{
-    background:rgba(255,255,255,0.08);color:rgba(255,255,255,0.6);
-    font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:10px;
-  }
-  .add-board-item{
-    padding:8px 14px;font-size:12px;color:rgba(255,255,255,0.35);cursor:pointer;
-  }
+  .badge-mini{background:rgba(255,255,255,0.08);color:rgba(255,255,255,0.6);font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:10px;}
+  .add-board-item{padding:8px 14px;font-size:12px;color:rgba(255,255,255,0.35);cursor:pointer;}
   .add-board-item:hover{color:var(--gold);}
-  .add-dept-btn{
+  .add-dept-btn,.admin-panel-btn{
     margin:14px 18px;padding:11px;border-radius:10px;border:1.5px dashed var(--border);
     background:transparent;color:rgba(255,255,255,0.4);font-size:12.5px;font-weight:700;cursor:pointer;
   }
-  .add-dept-btn:hover{border-color:var(--gold);color:var(--gold);}
+  .add-dept-btn:hover,.admin-panel-btn:hover{border-color:var(--gold);color:var(--gold);}
+  .admin-panel-btn{border-style:solid;border-color:rgba(212,175,55,0.4);color:var(--gold);}
 
   /* MAIN */
   .main{flex:1;display:flex;flex-direction:column;overflow:hidden;}
-  .topbar{
-    display:flex;align-items:center;justify-content:space-between;
-    padding:18px 28px;border-bottom:1px solid var(--border);background:var(--panel);
-  }
+  .topbar{display:flex;align-items:center;justify-content:space-between;padding:18px 28px;border-bottom:1px solid var(--border);background:var(--panel);}
   .topbar-title{font-size:19px;font-weight:800;}
   .topbar-sub{color:rgba(255,255,255,0.4);font-size:12.5px;margin-top:3px;}
   .topbar-actions{display:flex;gap:10px;align-items:center;}
-  .search-input{
-    background:var(--card);border:1px solid var(--border);border-radius:9px;
-    padding:10px 14px;color:#fff;font-size:13px;width:220px;
-  }
-  .btn{
-    background:var(--gold);color:#17120a;border:none;padding:11px 20px;border-radius:9px;
-    font-weight:700;font-size:13.5px;cursor:pointer;
-  }
-  .btn-ghost{
-    background:transparent;color:rgba(255,255,255,0.75);border:1px solid var(--border);
-    padding:10px 18px;border-radius:9px;font-weight:600;font-size:13.5px;cursor:pointer;
-  }
+  .search-input{background:var(--card);border:1px solid var(--border);border-radius:9px;padding:10px 14px;color:#fff;font-size:13px;width:220px;}
 
   .board-wrap{flex:1;overflow:auto;padding:24px 28px;}
   .board{display:flex;gap:18px;align-items:flex-start;min-height:60vh;}
-  .column{
-    background:var(--panel);border-radius:14px;min-width:290px;width:290px;
-    border:1px solid var(--border);display:flex;flex-direction:column;
-    max-height:calc(100vh - 190px);
-  }
-  .column-head{
-    display:flex;align-items:center;justify-content:space-between;padding:14px 16px;
-    border-bottom:1px solid var(--border);
-  }
+  .column{background:var(--panel);border-radius:14px;min-width:290px;width:290px;border:1px solid var(--border);display:flex;flex-direction:column;max-height:calc(100vh - 190px);}
+  .column-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--border);}
   .column-title-wrap{display:flex;align-items:center;gap:9px;}
   .column-dot{width:9px;height:9px;border-radius:50%;background:var(--gold);}
   .column-title{font-size:13.5px;font-weight:800;letter-spacing:0.4px;text-transform:uppercase;}
   .column-count{background:rgba(255,255,255,0.08);color:rgba(255,255,255,0.6);font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:20px;}
   .col-menu-btn{background:none;border:none;color:rgba(255,255,255,0.35);cursor:pointer;font-size:15px;}
   .col-menu-btn:hover{color:#fff;}
-
   .column-body{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px;min-height:100px;}
   .column-body.drag-over{background:rgba(212,175,55,0.05);}
-  .add-card-btn{
-    margin:4px 12px 12px;padding:9px;border-radius:9px;border:1.5px dashed var(--border);
-    background:transparent;color:rgba(255,255,255,0.45);font-size:12.5px;font-weight:600;cursor:pointer;text-align:center;
-  }
+  .add-card-btn{margin:4px 12px 12px;padding:9px;border-radius:9px;border:1.5px dashed var(--border);background:transparent;color:rgba(255,255,255,0.45);font-size:12.5px;font-weight:600;cursor:pointer;text-align:center;}
   .add-card-btn:hover{border-color:var(--gold);color:var(--gold);}
 
-  .job-card{
-    background:var(--card);border:1px solid var(--border);border-radius:11px;overflow:hidden;cursor:grab;
-    flex-shrink:0;
-  }
+  .job-card{background:var(--card);border:1px solid var(--border);border-radius:11px;overflow:hidden;cursor:grab;flex-shrink:0;}
   .job-card:active{cursor:grabbing;}
   .job-card.dragging{opacity:0.4;}
   .job-card:hover{border-color:rgba(212,175,55,0.4);}
   .job-thumb{width:100%;height:110px;object-fit:cover;background:#0d1420;display:block;}
-  .job-thumb-placeholder{
-    width:100%;height:70px;display:flex;align-items:center;justify-content:center;
-    background:#0d1420;color:rgba(255,255,255,0.2);font-size:11px;font-weight:700;letter-spacing:1px;
-  }
+  .job-thumb-placeholder{width:100%;height:70px;display:flex;align-items:center;justify-content:center;background:#0d1420;color:rgba(255,255,255,0.2);font-size:11px;font-weight:700;letter-spacing:1px;}
   .job-body{padding:12px 14px;}
   .job-code{color:var(--gold);font-size:11px;font-weight:800;letter-spacing:0.5px;margin-bottom:4px;}
   .job-title{font-size:14.5px;font-weight:700;margin-bottom:4px;}
@@ -141,30 +138,27 @@
   .job-move:hover{color:var(--gold);}
   .job-delete:hover{color:#ff6b6b;}
 
-  .add-column-btn{
-    min-width:210px;width:210px;height:50px;border-radius:14px;border:1.5px dashed var(--border);
-    background:transparent;color:rgba(255,255,255,0.4);font-weight:700;font-size:13px;cursor:pointer;
-    display:flex;align-items:center;justify-content:center;gap:8px;
-  }
+  .add-column-btn{min-width:210px;width:210px;height:50px;border-radius:14px;border:1.5px dashed var(--border);background:transparent;color:rgba(255,255,255,0.4);font-weight:700;font-size:13px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;}
   .add-column-btn:hover{border-color:var(--gold);color:var(--gold);}
-
   .empty-state{display:flex;align-items:center;justify-content:center;height:60vh;color:rgba(255,255,255,0.35);font-size:14px;flex-direction:column;gap:14px;}
 
-  /* MODAL */
   .modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,0.6);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;z-index:100;}
   .modal-backdrop.open{display:flex;}
   .modal{background:var(--panel);border:1px solid var(--border);border-radius:16px;width:440px;padding:24px;max-height:88vh;overflow-y:auto;}
   .modal h3{font-size:17px;margin-bottom:16px;}
-  .field{margin-bottom:13px;}
-  .field label{display:block;font-size:11px;color:rgba(255,255,255,0.5);font-weight:700;margin-bottom:5px;letter-spacing:0.5px;text-transform:uppercase;}
-  .field input, .field textarea, .field select{
-    width:100%;background:#0d1420;border:1px solid var(--border);border-radius:9px;
-    padding:10px 12px;color:#fff;font-size:13.5px;font-family:inherit;
+  .modal .field input, .modal .field textarea, .modal .field select{
+    width:100%;background:#0d1420;border:1px solid var(--border);border-radius:9px;padding:10px 12px;color:#fff;font-size:13.5px;font-family:inherit;
   }
-  .field textarea{resize:vertical;min-height:55px;}
+  .modal .field textarea{resize:vertical;min-height:55px;}
   .thumb-preview{width:100%;height:120px;object-fit:cover;border-radius:9px;margin-top:8px;display:none;background:#0d1420;}
   .modal-actions{display:flex;gap:10px;margin-top:18px;}
-  .modal-actions .btn,.modal-actions .btn-ghost{flex:1;}
+  .modal-actions .btn,.modal-actions .btn-ghost{flex:1;width:auto;}
+
+  .employee-row{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:#0d1420;border-radius:9px;margin-bottom:8px;border:1px solid var(--border);}
+  .employee-row-name{font-size:13.5px;font-weight:700;}
+  .employee-row-user{color:rgba(255,255,255,0.4);font-size:11.5px;}
+  .employee-del{background:none;border:none;color:rgba(255,255,255,0.3);cursor:pointer;font-size:13px;}
+  .employee-del:hover{color:#ff6b6b;}
 
   @media (max-width:860px){
     .sidebar{position:fixed;left:-280px;top:0;bottom:0;z-index:60;transition:left 0.2s ease;}
@@ -176,7 +170,29 @@
 </head>
 <body>
 
-<div class="app">
+<div id="loginScreen" class="login-screen">
+  <div class="login-box">
+    <div class="login-logo">
+      <img src="assets/logo.jpg" alt="logo">
+      <div>
+        <div class="login-logo-text">ONE SIXTH <span>MANUFACTURING</span></div>
+        <div class="login-sub">JOB TRACKER SYSTEM</div>
+      </div>
+    </div>
+    <div class="field">
+      <label>Username</label>
+      <input type="text" id="loginUsername" placeholder="Contoh: ahmad">
+    </div>
+    <div class="field">
+      <label>Password</label>
+      <input type="password" id="loginPassword" placeholder="Password">
+    </div>
+    <button class="btn" id="loginBtn">Log Masuk</button>
+    <div class="login-error" id="loginError"></div>
+  </div>
+</div>
+
+<div class="app" id="appRoot" style="display:none;">
   <div class="sidebar" id="sidebar">
     <div class="sidebar-brand">
       <img src="assets/logo.jpg" alt="logo">
@@ -185,8 +201,16 @@
         <div class="sidebar-sub">JOB TRACKER SYSTEM</div>
       </div>
     </div>
+    <div class="sidebar-user">
+      <div>
+        <div class="sidebar-user-name" id="currentUserName">-</div>
+        <div class="sidebar-user-role" id="currentUserRole">-</div>
+      </div>
+      <button class="logout-btn" id="logoutBtn">Log Keluar</button>
+    </div>
     <div id="deptList"></div>
     <button class="add-dept-btn" id="addDeptBtn">+ Tambah Department</button>
+    <button class="admin-panel-btn" id="adminPanelBtn" style="display:none;">👤 Urus Pekerja (Admin)</button>
   </div>
 
   <div class="main">
@@ -198,7 +222,7 @@
       <div class="topbar-actions">
         <input class="search-input" id="searchInput" placeholder="Cari job title / customer">
         <button class="btn-ghost" id="exportBtn">Export</button>
-        <button class="btn" id="newJobBtnTop">+ Job Baru</button>
+        <button class="btn" id="newJobBtnTop" style="width:auto;margin:0;">+ Job Baru</button>
       </div>
     </div>
     <div class="board-wrap" id="boardWrap"></div>
@@ -208,31 +232,16 @@
 <div class="modal-backdrop" id="jobModalBackdrop">
   <div class="modal">
     <h3 id="jobModalTitle">Job Baru</h3>
+    <div class="field"><label>Kod Job</label><input type="text" id="jobCodeInput"></div>
+    <div class="field"><label>Nama Job / Design</label><input type="text" id="jobTitleInput" placeholder="Contoh: Jersey Team Sakura"></div>
+    <div class="field"><label>Customer</label><input type="text" id="jobCustomerInput" placeholder="Nama customer"></div>
     <div class="field">
-      <label>Kod Job</label>
-      <input type="text" id="jobCodeInput" placeholder="Auto-generate, atau taip sendiri">
-    </div>
-    <div class="field">
-      <label>Nama Job / Design</label>
-      <input type="text" id="jobTitleInput" placeholder="Contoh: Jersey Team Sakura">
-    </div>
-    <div class="field">
-      <label>Customer</label>
-      <input type="text" id="jobCustomerInput" placeholder="Nama customer">
-    </div>
-    <div class="field">
-      <label>Gambar Design (depan/belakang)</label>
+      <label>Gambar Design</label>
       <input type="file" id="jobImageInput" accept="image/*">
       <img id="jobImagePreview" class="thumb-preview">
     </div>
-    <div class="field">
-      <label>Stage</label>
-      <select id="jobStageInput"></select>
-    </div>
-    <div class="field">
-      <label>Deadline</label>
-      <input type="date" id="jobDeadlineInput">
-    </div>
+    <div class="field"><label>Stage</label><select id="jobStageInput"></select></div>
+    <div class="field"><label>Deadline</label><input type="date" id="jobDeadlineInput"></div>
     <div class="field">
       <label>Tag</label>
       <select id="jobUrgentInput">
@@ -241,10 +250,7 @@
         <option value="defect">⚠️ Defect / Repair</option>
       </select>
     </div>
-    <div class="field">
-      <label>Nota</label>
-      <textarea id="jobNotesInput" placeholder="Detail tambahan"></textarea>
-    </div>
+    <div class="field"><label>Nota</label><textarea id="jobNotesInput"></textarea></div>
     <div class="modal-actions">
       <button class="btn-ghost" id="jobCancelBtn">Batal</button>
       <button class="btn" id="jobSaveBtn">Simpan</button>
@@ -266,7 +272,7 @@
 <div class="modal-backdrop" id="boardModalBackdrop">
   <div class="modal">
     <h3>Board Baru</h3>
-    <div class="field"><label>Nama Board (contoh: nama team/PIC)</label><input type="text" id="boardNameInput" placeholder="Contoh: TEAM B"></div>
+    <div class="field"><label>Nama Board</label><input type="text" id="boardNameInput" placeholder="Contoh: TEAM B"></div>
     <div class="modal-actions">
       <button class="btn-ghost" id="boardCancelBtn">Batal</button>
       <button class="btn" id="boardSaveBtn">Tambah</button>
@@ -288,14 +294,8 @@
 <div class="modal-backdrop" id="moveModalBackdrop">
   <div class="modal">
     <h3>Move Task</h3>
-    <div class="field">
-      <label>Department</label>
-      <select id="moveDeptInput"></select>
-    </div>
-    <div class="field">
-      <label>Section (Board)</label>
-      <select id="moveBoardInput"></select>
-    </div>
+    <div class="field"><label>Department</label><select id="moveDeptInput"></select></div>
+    <div class="field"><label>Section (Board)</label><select id="moveBoardInput"></select></div>
     <div class="modal-actions">
       <button class="btn-ghost" id="moveCancelBtn">Cancel</button>
       <button class="btn" id="moveSaveBtn">Move</button>
@@ -303,14 +303,51 @@
   </div>
 </div>
 
+<div class="modal-backdrop" id="adminModalBackdrop">
+  <div class="modal">
+    <h3>Urus Pekerja</h3>
+    <div class="field"><label>Nama Penuh</label><input type="text" id="empNameInput" placeholder="Contoh: Ahmad Bin Ali"></div>
+    <div class="field"><label>Username</label><input type="text" id="empUsernameInput" placeholder="Contoh: ahmad"></div>
+    <div class="field"><label>Password</label><input type="text" id="empPasswordInput" placeholder="Minimum 6 aksara"></div>
+    <button class="btn" id="empAddBtn">+ Tambah Akaun</button>
+    <div style="margin-top:18px;" id="employeeListWrap"></div>
+    <div class="modal-actions">
+      <button class="btn-ghost" id="adminCloseBtn" style="flex:1;">Tutup</button>
+    </div>
+  </div>
+</div>
+
 <script>
-const STORAGE_KEY = 'onesixth_job_tracker_v1';
-let jobCounter = 1940;
+const firebaseConfig = {
+  apiKey: "AIzaSyB1n9AdezQmPZ9aZHYlJu9dxisJ8FlfMdU",
+  authDomain: "onesixth-tracker.firebaseapp.com",
+  projectId: "onesixth-tracker",
+  storageBucket: "onesixth-tracker.firebasestorage.app",
+  messagingSenderId: "265061119111",
+  appId: "1:265061119111:web:7dda45ec341bce63037422",
+  measurementId: "G-24YV6634GT"
+};
+const FAKE_DOMAIN = "onesixth.local";
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+
+let state = null;
+let currentUser = null; // { uid, username, name, role }
+let activeDeptId = null;
+let activeBoardId = null;
+let openDeptIds = new Set();
+let editingJobId = null;
+let pendingImageData = null;
+let searchQuery = '';
+let unsubscribeState = null;
+
+function uid(){ return 'x' + Date.now() + Math.random().toString(36).slice(2,8); }
+function escapeHtml(str){ const d = document.createElement('div'); d.textContent = str || ''; return d.innerHTML; }
 
 function defaultState(){
-  function mkBoard(name, col2){
-    return { id: uid(), name, columns: ['NEW RECEIVED JOB', col2 || 'IN PROGRESS'], jobs: [] };
-  }
+  function mkBoard(name, col2){ return { id: uid(), name, columns: ['NEW RECEIVED JOB', col2 || 'IN PROGRESS'], jobs: [] }; }
   return {
     departments: [
       { id: uid(), name: 'DEPARTMENT SALES', boards: [mkBoard('SALES TEAM')] },
@@ -326,35 +363,73 @@ function defaultState(){
   };
 }
 
-function loadState(){
-  const raw = localStorage.getItem(STORAGE_KEY);
-  if (raw){ try { return JSON.parse(raw); } catch(e){} }
-  return defaultState();
-}
-function saveState(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
-function uid(){ return 'x' + Date.now() + Math.random().toString(36).slice(2,8); }
+// ---------- AUTH ----------
+document.getElementById('loginBtn').addEventListener('click', doLogin);
+document.getElementById('loginPassword').addEventListener('keydown', (e) => { if (e.key === 'Enter') doLogin(); });
 
-let state = loadState();
-let activeDeptId = state.departments[0] ? state.departments[0].id : null;
-let activeBoardId = (state.departments[0] && state.departments[0].boards[0]) ? state.departments[0].boards[0].id : null;
-let openDeptIds = new Set(activeDeptId ? [activeDeptId] : []);
-let editingJobId = null;
-let pendingImageData = null;
-let searchQuery = '';
+async function doLogin(){
+  const username = document.getElementById('loginUsername').value.trim().toLowerCase();
+  const password = document.getElementById('loginPassword').value;
+  const errEl = document.getElementById('loginError');
+  errEl.textContent = '';
+  if (!username || !password){ errEl.textContent = 'Isi username dan password.'; return; }
+  const email = username + '@' + FAKE_DOMAIN;
+  try {
+    await auth.signInWithEmailAndPassword(email, password);
+  } catch(e){
+    errEl.textContent = 'Username atau password salah.';
+  }
+}
+
+document.getElementById('logoutBtn').addEventListener('click', () => auth.signOut());
+
+auth.onAuthStateChanged(async (user) => {
+  if (user){
+    const profileDoc = await db.collection('employees').doc(user.uid).get();
+    const profile = profileDoc.exists ? profileDoc.data() : { name: user.email.split('@')[0], role: 'admin', username: user.email.split('@')[0] };
+    currentUser = { uid: user.uid, username: profile.username, name: profile.name, role: profile.role || 'staff' };
+    document.getElementById('loginScreen').style.display = 'none';
+    document.getElementById('appRoot').style.display = 'flex';
+    document.getElementById('currentUserName').textContent = currentUser.name;
+    document.getElementById('currentUserRole').textContent = currentUser.role === 'admin' ? 'ADMIN' : 'STAFF';
+    document.getElementById('adminPanelBtn').style.display = currentUser.role === 'admin' ? 'block' : 'none';
+    initStateSync();
+  } else {
+    currentUser = null;
+    document.getElementById('loginScreen').style.display = 'flex';
+    document.getElementById('appRoot').style.display = 'none';
+    if (unsubscribeState) unsubscribeState();
+  }
+});
+
+// ---------- STATE SYNC (Firestore realtime) ----------
+function initStateSync(){
+  const stateRef = db.collection('app').doc('tracker_state');
+  unsubscribeState = stateRef.onSnapshot(async (doc) => {
+    if (doc.exists){
+      state = doc.data().data;
+    } else {
+      state = defaultState();
+      await stateRef.set({ data: state });
+    }
+    if (!activeDeptId && state.departments[0]){
+      activeDeptId = state.departments[0].id;
+      activeBoardId = state.departments[0].boards[0] ? state.departments[0].boards[0].id : null;
+      openDeptIds.add(activeDeptId);
+    }
+    renderSidebar();
+    renderMain();
+  });
+}
+function saveState(){
+  db.collection('app').doc('tracker_state').set({ data: state });
+}
 
 function findDept(id){ return state.departments.find(d => d.id === id); }
-function findBoard(deptId, boardId){
-  const d = findDept(deptId);
-  return d ? d.boards.find(b => b.id === boardId) : null;
-}
+function findBoard(deptId, boardId){ const d = findDept(deptId); return d ? d.boards.find(b => b.id === boardId) : null; }
 function getActiveBoard(){ return findBoard(activeDeptId, activeBoardId); }
 
-function escapeHtml(str){
-  const d = document.createElement('div');
-  d.textContent = str || '';
-  return d.innerHTML;
-}
-
+// ---------- SIDEBAR ----------
 function renderSidebar(){
   const list = document.getElementById('deptList');
   list.innerHTML = '';
@@ -380,45 +455,31 @@ function renderSidebar(){
     dept.boards.forEach(board => {
       const bEl = document.createElement('div');
       bEl.className = 'board-item' + (board.id === activeBoardId ? ' active' : '');
-      bEl.innerHTML = `
-        <div class="board-item-name"><span class="board-dot"></span>${escapeHtml(board.name)}</div>
-        <div class="board-badges"><span class="badge-mini">${board.jobs.length}</span></div>
-      `;
-      bEl.addEventListener('click', () => {
-        activeDeptId = dept.id; activeBoardId = board.id;
-        renderSidebar(); renderMain();
-      });
+      bEl.innerHTML = `<div class="board-item-name"><span class="board-dot"></span>${escapeHtml(board.name)}</div><div><span class="badge-mini">${board.jobs.length}</span></div>`;
+      bEl.addEventListener('click', () => { activeDeptId = dept.id; activeBoardId = board.id; renderSidebar(); renderMain(); });
       boardsWrap.appendChild(bEl);
     });
     const addBoardEl = document.createElement('div');
     addBoardEl.className = 'add-board-item';
     addBoardEl.textContent = '+ Tambah board';
-    addBoardEl.addEventListener('click', (e) => {
-      e.stopPropagation();
-      openBoardModal(dept.id);
-    });
+    addBoardEl.addEventListener('click', (e) => { e.stopPropagation(); openBoardModal(dept.id); });
     boardsWrap.appendChild(addBoardEl);
-
     list.appendChild(deptEl);
   });
 }
 
+// ---------- MAIN BOARD ----------
 function renderMain(){
   const board = getActiveBoard();
   const dept = findDept(activeDeptId);
   document.getElementById('boardTitle').textContent = board ? board.name : 'Pilih board';
   document.getElementById('boardSub').textContent = dept ? dept.name : '';
-
   const wrap = document.getElementById('boardWrap');
   wrap.innerHTML = '';
-  if (!board){
-    wrap.innerHTML = '<div class="empty-state">Pilih board dari sidebar kiri untuk mula.</div>';
-    return;
-  }
+  if (!board){ wrap.innerHTML = '<div class="empty-state">Pilih board dari sidebar kiri untuk mula.</div>'; return; }
 
   const boardDiv = document.createElement('div');
   boardDiv.className = 'board';
-
   board.columns.forEach(col => {
     let jobsInCol = board.jobs.filter(j => j.stage === col);
     if (searchQuery){
@@ -429,47 +490,34 @@ function renderMain(){
     colEl.className = 'column';
     colEl.innerHTML = `
       <div class="column-head">
-        <div class="column-title-wrap">
-          <div class="column-dot"></div>
-          <div class="column-title">${escapeHtml(col)}</div>
-          <div class="column-count">${jobsInCol.length}</div>
-        </div>
-        <button class="col-menu-btn" title="Buang stage">✕</button>
+        <div class="column-title-wrap"><div class="column-dot"></div><div class="column-title">${escapeHtml(col)}</div><div class="column-count">${jobsInCol.length}</div></div>
+        <button class="col-menu-btn">✕</button>
       </div>
       <div class="column-body"></div>
       <button class="add-card-btn">+ Tambah Job</button>
     `;
     boardDiv.appendChild(colEl);
-
     const body = colEl.querySelector('.column-body');
     jobsInCol.forEach(job => body.appendChild(renderJobCard(job)));
-
     body.addEventListener('dragover', e => { e.preventDefault(); body.classList.add('drag-over'); });
     body.addEventListener('dragleave', () => body.classList.remove('drag-over'));
     body.addEventListener('drop', e => {
       e.preventDefault(); body.classList.remove('drag-over');
       const jobId = e.dataTransfer.getData('text/plain');
       const job = board.jobs.find(j => j.id === jobId);
-      if (job){ job.stage = col; saveState(); renderMain(); renderSidebar(); }
+      if (job){ job.stage = col; saveState(); }
     });
-
     colEl.querySelector('.add-card-btn').addEventListener('click', () => openJobModal(null, col));
     colEl.querySelector('.col-menu-btn').addEventListener('click', () => {
-      if (confirm(`Buang stage "${col}"?`)){
-        board.columns = board.columns.filter(c => c !== col);
-        saveState(); renderMain();
-      }
+      if (confirm(`Buang stage "${col}"?`)){ board.columns = board.columns.filter(c => c !== col); saveState(); }
     });
   });
-
   const addColBtn = document.createElement('button');
   addColBtn.className = 'add-column-btn';
   addColBtn.textContent = '+ Tambah Stage';
   addColBtn.addEventListener('click', openColModal);
   boardDiv.appendChild(addColBtn);
-
   wrap.appendChild(boardDiv);
-
   const sel = document.getElementById('jobStageInput');
   sel.innerHTML = board.columns.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
 }
@@ -479,14 +527,11 @@ function renderJobCard(job){
   el.className = 'job-card';
   el.draggable = true;
   el.dataset.id = job.id;
-
   const today = new Date().toISOString().slice(0,10);
   const overdue = job.deadline && job.deadline < today;
-
   let tagHtml = '';
   if (job.tag === 'urgent') tagHtml = '<span class="tag urgent">🔥 URGENT</span>';
   else if (job.tag === 'defect') tagHtml = '<span class="tag defect">⚠️ DEFECT</span>';
-
   el.innerHTML = `
     ${job.image ? `<img class="job-thumb" src="${job.image}">` : `<div class="job-thumb-placeholder">NO IMAGE</div>`}
     <div class="job-body">
@@ -503,25 +548,19 @@ function renderJobCard(job){
       </div>
     </div>
   `;
-
   el.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', job.id); el.classList.add('dragging'); });
   el.addEventListener('dragend', () => el.classList.remove('dragging'));
-  el.addEventListener('click', (e) => { if (e.target.classList.contains('job-delete')) return; openJobModal(job); });
+  el.addEventListener('click', (e) => { if (e.target.closest('.job-delete') || e.target.closest('.job-move')) return; openJobModal(job); });
   el.querySelector('.job-delete').addEventListener('click', (e) => {
     e.stopPropagation();
-    if (confirm('Padam job ni?')){
-      const board = getActiveBoard();
-      board.jobs = board.jobs.filter(j => j.id !== job.id);
-      saveState(); renderMain(); renderSidebar();
-    }
+    if (confirm('Padam job ni?')){ const board = getActiveBoard(); board.jobs = board.jobs.filter(j => j.id !== job.id); saveState(); }
   });
-  el.querySelector('.job-move').addEventListener('click', (e) => {
-    e.stopPropagation();
-    openMoveModal(job.id);
-  });
+  el.querySelector('.job-move').addEventListener('click', (e) => { e.stopPropagation(); openMoveModal(job.id); });
   return el;
 }
 
+// ---------- JOB MODAL ----------
+let jobCounter = 1940;
 function openJobModal(job, defaultStage){
   editingJobId = job ? job.id : null;
   pendingImageData = job ? job.image : null;
@@ -535,37 +574,21 @@ function openJobModal(job, defaultStage){
   const board = getActiveBoard();
   document.getElementById('jobStageInput').value = job ? job.stage : (defaultStage || board.columns[0]);
   const preview = document.getElementById('jobImagePreview');
-  if (pendingImageData){ preview.src = pendingImageData; preview.style.display = 'block'; }
-  else { preview.style.display = 'none'; preview.src = ''; }
+  if (pendingImageData){ preview.src = pendingImageData; preview.style.display = 'block'; } else { preview.style.display = 'none'; preview.src = ''; }
   document.getElementById('jobImageInput').value = '';
   document.getElementById('jobModalBackdrop').classList.add('open');
 }
-function closeJobModal(){
-  document.getElementById('jobModalBackdrop').classList.remove('open');
-  editingJobId = null; pendingImageData = null;
-}
-
+function closeJobModal(){ document.getElementById('jobModalBackdrop').classList.remove('open'); editingJobId = null; pendingImageData = null; }
 document.getElementById('jobImageInput').addEventListener('change', (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
+  const file = e.target.files[0]; if (!file) return;
   const reader = new FileReader();
-  reader.onload = (ev) => {
-    pendingImageData = ev.target.result;
-    const preview = document.getElementById('jobImagePreview');
-    preview.src = pendingImageData; preview.style.display = 'block';
-  };
+  reader.onload = (ev) => { pendingImageData = ev.target.result; const preview = document.getElementById('jobImagePreview'); preview.src = pendingImageData; preview.style.display = 'block'; };
   reader.readAsDataURL(file);
 });
-
 document.getElementById('jobCancelBtn').addEventListener('click', closeJobModal);
-document.getElementById('newJobBtnTop').addEventListener('click', () => {
-  const board = getActiveBoard();
-  if (!board){ alert('Pilih board dulu.'); return; }
-  openJobModal(null);
-});
+document.getElementById('newJobBtnTop').addEventListener('click', () => { const board = getActiveBoard(); if (!board){ alert('Pilih board dulu.'); return; } openJobModal(null); });
 document.getElementById('jobSaveBtn').addEventListener('click', () => {
-  const board = getActiveBoard();
-  if (!board) return;
+  const board = getActiveBoard(); if (!board) return;
   const title = document.getElementById('jobTitleInput').value.trim();
   if (!title){ alert('Isi nama job dulu.'); return; }
   const code = document.getElementById('jobCodeInput').value.trim();
@@ -574,16 +597,16 @@ document.getElementById('jobSaveBtn').addEventListener('click', () => {
   const deadline = document.getElementById('jobDeadlineInput').value;
   const tag = document.getElementById('jobUrgentInput').value;
   const notes = document.getElementById('jobNotesInput').value.trim();
-
   if (editingJobId){
     const job = board.jobs.find(j => j.id === editingJobId);
     Object.assign(job, { title, code, customer, stage, deadline, tag, notes, image: pendingImageData });
   } else {
     board.jobs.push({ id: uid(), code, title, customer, stage, deadline, tag, notes, image: pendingImageData, createdAt: Date.now() });
   }
-  saveState(); closeJobModal(); renderMain(); renderSidebar();
+  saveState(); closeJobModal();
 });
 
+// ---------- STAGE / BOARD / DEPT MODALS ----------
 function openColModal(){ document.getElementById('colModalBackdrop').classList.add('open'); }
 function closeColModal(){ document.getElementById('colModalBackdrop').classList.remove('open'); document.getElementById('colNameInput').value=''; }
 document.getElementById('colCancelBtn').addEventListener('click', closeColModal);
@@ -592,7 +615,7 @@ document.getElementById('colSaveBtn').addEventListener('click', () => {
   if (!name) return;
   const board = getActiveBoard();
   if (!board.columns.includes(name)){ board.columns.push(name); saveState(); }
-  closeColModal(); renderMain();
+  closeColModal();
 });
 
 let pendingBoardDeptId = null;
@@ -607,7 +630,7 @@ document.getElementById('boardSaveBtn').addEventListener('click', () => {
   dept.boards.push(newBoard);
   activeDeptId = dept.id; activeBoardId = newBoard.id;
   openDeptIds.add(dept.id);
-  saveState(); closeBoardModal(); renderSidebar(); renderMain();
+  saveState(); closeBoardModal();
 });
 
 function openDeptModal(){ document.getElementById('deptModalBackdrop').classList.add('open'); }
@@ -622,14 +645,12 @@ document.getElementById('deptSaveBtn').addEventListener('click', () => {
   state.departments.push(newDept);
   activeDeptId = newDept.id; activeBoardId = newBoard.id;
   openDeptIds.add(newDept.id);
-  saveState(); closeDeptModal(); renderSidebar(); renderMain();
+  saveState(); closeDeptModal();
 });
 
-document.getElementById('searchInput').addEventListener('input', (e) => {
-  searchQuery = e.target.value;
-  renderMain();
-});
+document.getElementById('searchInput').addEventListener('input', (e) => { searchQuery = e.target.value; renderMain(); });
 
+// ---------- MOVE TASK ----------
 let pendingMoveJobId = null;
 function openMoveModal(jobId){
   pendingMoveJobId = jobId;
@@ -646,10 +667,7 @@ function refreshMoveBoardOptions(){
   const boardSel = document.getElementById('moveBoardInput');
   boardSel.innerHTML = dept.boards.map(b => `<option value="${b.id}">${escapeHtml(b.name)}</option>`).join('');
 }
-function closeMoveModal(){
-  document.getElementById('moveModalBackdrop').classList.remove('open');
-  pendingMoveJobId = null;
-}
+function closeMoveModal(){ document.getElementById('moveModalBackdrop').classList.remove('open'); pendingMoveJobId = null; }
 document.getElementById('moveCancelBtn').addEventListener('click', closeMoveModal);
 document.getElementById('moveSaveBtn').addEventListener('click', () => {
   const targetDeptId = document.getElementById('moveDeptInput').value;
@@ -661,12 +679,11 @@ document.getElementById('moveSaveBtn').addEventListener('click', () => {
     currentBoard.jobs = currentBoard.jobs.filter(j => j.id !== pendingMoveJobId);
     job.stage = targetBoard.columns[0];
     targetBoard.jobs.push(job);
-    saveState();
-    closeMoveModal();
-    renderMain(); renderSidebar();
+    saveState(); closeMoveModal();
   }
 });
 
+// ---------- EXPORT ----------
 document.getElementById('exportBtn').addEventListener('click', () => {
   const blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
   const a = document.createElement('a');
@@ -675,8 +692,78 @@ document.getElementById('exportBtn').addEventListener('click', () => {
   a.click();
 });
 
-renderSidebar();
-renderMain();
+// ---------- ADMIN PANEL (employee accounts) ----------
+document.getElementById('adminPanelBtn').addEventListener('click', openAdminModal);
+function openAdminModal(){
+  document.getElementById('adminModalBackdrop').classList.add('open');
+  renderEmployeeList();
+}
+document.getElementById('adminCloseBtn').addEventListener('click', () => document.getElementById('adminModalBackdrop').classList.remove('open'));
+
+async function renderEmployeeList(){
+  const wrap = document.getElementById('employeeListWrap');
+  wrap.innerHTML = '<div style="color:rgba(255,255,255,0.4);font-size:12px;">Memuatkan...</div>';
+  const snap = await db.collection('employees').get();
+  wrap.innerHTML = '';
+  if (snap.empty){ wrap.innerHTML = '<div style="color:rgba(255,255,255,0.4);font-size:12px;">Tiada pekerja lagi.</div>'; return; }
+  snap.forEach(doc => {
+    const d = doc.data();
+    const row = document.createElement('div');
+    row.className = 'employee-row';
+    row.innerHTML = `
+      <div>
+        <div class="employee-row-name">${escapeHtml(d.name)} ${d.role === 'admin' ? '👑' : ''}</div>
+        <div class="employee-row-user">@${escapeHtml(d.username)}</div>
+      </div>
+      <button class="employee-del">🗑</button>
+    `;
+    row.querySelector('.employee-del').addEventListener('click', async () => {
+      if (confirm(`Padam akaun ${d.name}? (Nota: akaun login Firebase perlu dipadam manual dalam Firebase Console juga)`)){
+        await db.collection('employees').doc(doc.id).delete();
+        renderEmployeeList();
+      }
+    });
+    wrap.appendChild(row);
+  });
+}
+
+document.getElementById('empAddBtn').addEventListener('click', async () => {
+  const name = document.getElementById('empNameInput').value.trim();
+  const username = document.getElementById('empUsernameInput').value.trim().toLowerCase();
+  const password = document.getElementById('empPasswordInput').value;
+  const statusEl = document.getElementById('empStatus') || (() => {
+    const el = document.createElement('div');
+    el.id = 'empStatus';
+    el.style.cssText = 'font-size:12.5px;margin-top:8px;min-height:16px;';
+    document.getElementById('empAddBtn').insertAdjacentElement('afterend', el);
+    return el;
+  })();
+  statusEl.style.color = '#ff8a8a';
+  if (!name || !username || !password){ statusEl.textContent = 'Isi semua medan.'; return; }
+  if (password.length < 6){ statusEl.textContent = 'Password minimum 6 aksara.'; return; }
+
+  statusEl.style.color = 'rgba(255,255,255,0.5)';
+  statusEl.textContent = 'Sedang buat akaun...';
+
+  const secondaryApp = firebase.initializeApp(firebaseConfig, 'Secondary_' + Date.now());
+  const secondaryAuth = secondaryApp.auth();
+  try {
+    const cred = await secondaryAuth.createUserWithEmailAndPassword(username + '@' + FAKE_DOMAIN, password);
+    await db.collection('employees').doc(cred.user.uid).set({ name, username, role: 'staff' });
+    await secondaryAuth.signOut();
+    await secondaryApp.delete();
+    document.getElementById('empNameInput').value = '';
+    document.getElementById('empUsernameInput').value = '';
+    document.getElementById('empPasswordInput').value = '';
+    renderEmployeeList();
+    statusEl.style.color = '#8aff9e';
+    statusEl.textContent = 'Akaun berjaya dibuat!';
+  } catch(e){
+    statusEl.style.color = '#ff8a8a';
+    statusEl.textContent = 'Gagal: ' + e.message;
+    await secondaryApp.delete();
+  }
+});
 </script>
 </body>
 </html>
