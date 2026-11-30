@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arprint — Job Tracker</title>
+<style>
+  :root{
+    --gold:#d4a84b;
+    --dark:#0a0a0c;
+    --panel:#15141a;
+    --card:#1c1b22;
+    --border:rgba(255,255,255,0.1);
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{min-height:100vh;background:var(--dark);font-family:'Helvetica Neue',Arial,sans-serif;color:#fff;}
+
+  .topbar{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:20px 32px;border-bottom:1px solid var(--border);
+    background:var(--panel);
+  }
+  .brand{font-size:22px;font-weight:900;letter-spacing:1px;}
+  .brand span{color:var(--gold);}
+  .topbar-sub{color:rgba(255,255,255,0.5);font-size:13px;margin-top:2px;}
+  .btn{
+    background:var(--gold);color:#111;border:none;padding:12px 22px;border-radius:10px;
+    font-weight:700;font-size:14px;cursor:pointer;transition:transform 0.15s ease;
+  }
+  .btn:hover{transform:translateY(-1px);}
+  .btn-ghost{
+    background:transparent;color:rgba(255,255,255,0.75);border:1px solid var(--border);
+    padding:11px 20px;border-radius:10px;font-weight:600;font-size:14px;cursor:pointer;
+  }
+  .topbar-actions{display:flex;gap:12px;}
+
+  .board-wrap{
+    padding:28px 32px;overflow-x:auto;
+  }
+  .board{
+    display:flex;gap:20px;align-items:flex-start;min-height:60vh;
+  }
+  .column{
+    background:var(--panel);border-radius:16px;min-width:300px;width:300px;
+    border:1px solid var(--border);display:flex;flex-direction:column;
+    max-height:calc(100vh - 160px);
+  }
+  .column-head{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:16px 18px;border-bottom:1px solid var(--border);
+  }
+  .column-title-wrap{display:flex;align-items:center;gap:10px;}
+  .column-dot{width:10px;height:10px;border-radius:50%;background:var(--gold);}
+  .column-title{font-size:15px;font-weight:800;letter-spacing:0.5px;text-transform:uppercase;}
+  .column-count{
+    background:rgba(255,255,255,0.08);color:rgba(255,255,255,0.6);
+    font-size:12px;font-weight:700;padding:3px 9px;border-radius:20px;
+  }
+  .col-menu-btn{
+    background:none;border:none;color:rgba(255,255,255,0.4);cursor:pointer;font-size:16px;padding:4px 8px;
+  }
+  .col-menu-btn:hover{color:#fff;}
+
+  .column-body{
+    flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px;
+    min-height:120px;
+  }
+  .column-body.drag-over{
+    background:rgba(212,168,75,0.06);
+  }
+  .add-card-btn{
+    margin:4px 14px 14px;padding:10px;border-radius:10px;border:1.5px dashed var(--border);
+    background:transparent;color:rgba(255,255,255,0.5);font-size:13px;font-weight:600;
+    cursor:pointer;text-align:center;
+  }
+  .add-card-btn:hover{border-color:var(--gold);color:var(--gold);}
+
+  .job-card{
+    background:var(--card);border:1px solid var(--border);border-radius:12px;
+    padding:14px 16px;cursor:grab;transition:border-color 0.15s ease, transform 0.1s ease;
+  }
+  .job-card:active{cursor:grabbing;}
+  .job-card.dragging{opacity:0.4;}
+  .job-card:hover{border-color:rgba(212,168,75,0.4);}
+  .job-title{font-size:15px;font-weight:700;margin-bottom:6px;}
+  .job-meta{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;}
+  .tag{
+    font-size:11px;font-weight:700;padding:3px 9px;border-radius:20px;
+    background:rgba(212,168,75,0.15);color:var(--gold);
+  }
+  .tag.urgent{background:rgba(220,70,70,0.18);color:#ff8a8a;}
+  .job-notes{color:rgba(255,255,255,0.55);font-size:13px;line-height:1.4;margin-bottom:8px;}
+  .job-footer{
+    display:flex;justify-content:space-between;align-items:center;
+    font-size:12px;color:rgba(255,255,255,0.4);
+  }
+  .job-deadline{font-weight:600;}
+  .job-deadline.overdue{color:#ff6b6b;}
+  .job-delete{
+    background:none;border:none;color:rgba(255,255,255,0.3);cursor:pointer;font-size:14px;
+  }
+  .job-delete:hover{color:#ff6b6b;}
+
+  .add-column-btn{
+    min-width:220px;width:220px;height:54px;border-radius:16px;
+    border:1.5px dashed var(--border);background:transparent;
+    color:rgba(255,255,255,0.45);font-weight:700;font-size:14px;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;gap:8px;
+  }
+  .add-column-btn:hover{border-color:var(--gold);color:var(--gold);}
+
+  /* Modal */
+  .modal-backdrop{
+    position:fixed;inset:0;background:rgba(0,0,0,0.6);backdrop-filter:blur(4px);
+    display:none;align-items:center;justify-content:center;z-index:100;
+  }
+  .modal-backdrop.open{display:flex;}
+  .modal{
+    background:var(--panel);border:1px solid var(--border);border-radius:18px;
+    width:420px;padding:26px;max-height:88vh;overflow-y:auto;
+  }
+  .modal h3{font-size:18px;margin-bottom:18px;}
+  .field{margin-bottom:14px;}
+  .field label{display:block;font-size:12px;color:rgba(255,255,255,0.5);font-weight:700;margin-bottom:6px;letter-spacing:0.5px;text-transform:uppercase;}
+  .field input, .field textarea, .field select{
+    width:100%;background:#0f0e13;border:1px solid var(--border);border-radius:9px;
+    padding:11px 13px;color:#fff;font-size:14px;font-family:inherit;
+  }
+  .field textarea{resize:vertical;min-height:60px;}
+  .modal-actions{display:flex;gap:10px;margin-top:20px;}
+  .modal-actions .btn, .modal-actions .btn-ghost{flex:1;}
+
+  @media (max-width:720px){
+    .topbar{padding:16px 18px;flex-direction:column;align-items:flex-start;gap:12px;}
+    .topbar-actions{width:100%;}
+    .board-wrap{padding:16px;}
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div>
+    <div class="brand">AR<span>PRINT</span> — Job Tracker</div>
+    <div class="topbar-sub">Track progress job harian kilang</div>
+  </div>
+  <div class="topbar-actions">
+    <button class="btn-ghost" id="exportBtn">Export Data</button>
+    <button class="btn" id="newJobBtnTop">+ Job Baru</button>
+  </div>
+</div>
+
+<div class="board-wrap">
+  <div class="board" id="board"></div>
+</div>
+
+<div class="modal-backdrop" id="jobModalBackdrop">
+  <div class="modal">
+    <h3 id="jobModalTitle">Job Baru</h3>
+    <div class="field">
+      <label>Nama Job / Customer</label>
+      <input type="text" id="jobTitleInput" placeholder="Contoh: Jersey Team Sakura - 30 pcs">
+    </div>
+    <div class="field">
+      <label>Stage</label>
+      <select id="jobStageInput"></select>
+    </div>
+    <div class="field">
+      <label>Deadline</label>
+      <input type="date" id="jobDeadlineInput">
+    </div>
+    <div class="field">
+      <label>Urgent?</label>
+      <select id="jobUrgentInput">
+        <option value="no">Tidak</option>
+        <option value="yes">Ya — Urgent</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Nota</label>
+      <textarea id="jobNotesInput" placeholder="Detail tambahan (warna, saiz, dll)"></textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-ghost" id="jobCancelBtn">Batal</button>
+      <button class="btn" id="jobSaveBtn">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="colModalBackdrop">
+  <div class="modal">
+    <h3>Stage Baru</h3>
+    <div class="field">
+      <label>Nama Stage</label>
+      <input type="text" id="colNameInput" placeholder="Contoh: PACKING">
+    </div>
+    <div class="modal-actions">
+      <button class="btn-ghost" id="colCancelBtn">Batal</button>
+      <button class="btn" id="colSaveBtn">Tambah</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'arprint_job_tracker_v1';
+
+function loadState(){
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (raw) {
+    try { return JSON.parse(raw); } catch(e) {}
+  }
+  return {
+    columns: ['PRINT','HEAT','LASER'],
+    jobs: []
+  };
+}
+function saveState(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+
+let state = loadState();
+let editingJobId = null;
+
+function uid(){ return 'j' + Date.now() + Math.random().toString(36).slice(2,8); }
+
+function render(){
+  const board = document.getElementById('board');
+  board.innerHTML = '';
+  state.columns.forEach(col => {
+    const jobsInCol = state.jobs.filter(j => j.stage === col);
+    const colEl = document.createElement('div');
+    colEl.className = 'column';
+    colEl.innerHTML = `
+      <div class="column-head">
+        <div class="column-title-wrap">
+          <div class="column-dot"></div>
+          <div class="column-title">${escapeHtml(col)}</div>
+          <div class="column-count">${jobsInCol.length}</div>
+        </div>
+        <button class="col-menu-btn" data-col="${escapeHtml(col)}" title="Buang stage">✕</button>
+      </div>
+      <div class="column-body" data-col="${escapeHtml(col)}"></div>
+      <button class="add-card-btn" data-col="${escapeHtml(col)}">+ Tambah Job</button>
+    `;
+    board.appendChild(colEl);
+
+    const body = colEl.querySelector('.column-body');
+    jobsInCol.forEach(job => body.appendChild(renderJobCard(job)));
+
+    body.addEventListener('dragover', e => { e.preventDefault(); body.classList.add('drag-over'); });
+    body.addEventListener('dragleave', () => body.classList.remove('drag-over'));
+    body.addEventListener('drop', e => {
+      e.preventDefault();
+      body.classList.remove('drag-over');
+      const jobId = e.dataTransfer.getData('text/plain');
+      const job = state.jobs.find(j => j.id === jobId);
+      if (job){ job.stage = col; saveState(); render(); }
+    });
+
+    colEl.querySelector('.add-card-btn').addEventListener('click', () => openJobModal(null, col));
+    colEl.querySelector('.col-menu-btn').addEventListener('click', () => {
+      if (confirm(`Buang stage "${col}"? Job dalam stage ni akan kekal tapi tak akan nampak sampai stage baru dibuat semula.`)){
+        state.columns = state.columns.filter(c => c !== col);
+        saveState(); render();
+      }
+    });
+  });
+
+  const addColBtn = document.createElement('button');
+  addColBtn.className = 'add-column-btn';
+  addColBtn.textContent = '+ Tambah Stage';
+  addColBtn.addEventListener('click', openColModal);
+  board.appendChild(addColBtn);
+
+  // refresh stage dropdown in job modal
+  const sel = document.getElementById('jobStageInput');
+  sel.innerHTML = state.columns.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+}
+
+function renderJobCard(job){
+  const el = document.createElement('div');
+  el.className = 'job-card';
+  el.draggable = true;
+  el.dataset.id = job.id;
+
+  const today = new Date().toISOString().slice(0,10);
+  const overdue = job.deadline && job.deadline < today;
+
+  el.innerHTML = `
+    <div class="job-title">${escapeHtml(job.title)}</div>
+    <div class="job-meta">
+      ${job.urgent === 'yes' ? '<span class="tag urgent">🔥 URGENT</span>' : ''}
+    </div>
+    ${job.notes ? `<div class="job-notes">${escapeHtml(job.notes)}</div>` : ''}
+    <div class="job-footer">
+      <span class="job-deadline ${overdue ? 'overdue' : ''}">${job.deadline ? '📅 '+job.deadline : 'Tiada deadline'}</span>
+      <button class="job-delete" title="Padam">🗑</button>
+    </div>
+  `;
+
+  el.addEventListener('dragstart', e => {
+    e.dataTransfer.setData('text/plain', job.id);
+    el.classList.add('dragging');
+  });
+  el.addEventListener('dragend', () => el.classList.remove('dragging'));
+  el.addEventListener('click', (e) => {
+    if (e.target.classList.contains('job-delete')) return;
+    openJobModal(job);
+  });
+  el.querySelector('.job-delete').addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (confirm('Padam job ni?')){
+      state.jobs = state.jobs.filter(j => j.id !== job.id);
+      saveState(); render();
+    }
+  });
+
+  return el;
+}
+
+function escapeHtml(str){
+  const d = document.createElement('div');
+  d.textContent = str || '';
+  return d.innerHTML;
+}
+
+function openJobModal(job, defaultStage){
+  editingJobId = job ? job.id : null;
+  document.getElementById('jobModalTitle').textContent = job ? 'Edit Job' : 'Job Baru';
+  document.getElementById('jobTitleInput').value = job ? job.title : '';
+  document.getElementById('jobDeadlineInput').value = job ? (job.deadline || '') : '';
+  document.getElementById('jobUrgentInput').value = job ? job.urgent : 'no';
+  document.getElementById('jobNotesInput').value = job ? (job.notes || '') : '';
+  document.getElementById('jobStageInput').value = job ? job.stage : (defaultStage || state.columns[0]);
+  document.getElementById('jobModalBackdrop').classList.add('open');
+}
+function closeJobModal(){
+  document.getElementById('jobModalBackdrop').classList.remove('open');
+  editingJobId = null;
+}
+
+document.getElementById('jobCancelBtn').addEventListener('click', closeJobModal);
+document.getElementById('newJobBtnTop').addEventListener('click', () => openJobModal(null));
+document.getElementById('jobSaveBtn').addEventListener('click', () => {
+  const title = document.getElementById('jobTitleInput').value.trim();
+  if (!title){ alert('Isi nama job dulu.'); return; }
+  const stage = document.getElementById('jobStageInput').value;
+  const deadline = document.getElementById('jobDeadlineInput').value;
+  const urgent = document.getElementById('jobUrgentInput').value;
+  const notes = document.getElementById('jobNotesInput').value.trim();
+
+  if (editingJobId){
+    const job = state.jobs.find(j => j.id === editingJobId);
+    Object.assign(job, { title, stage, deadline, urgent, notes });
+  } else {
+    state.jobs.push({ id: uid(), title, stage, deadline, urgent, notes, createdAt: Date.now() });
+  }
+  saveState();
+  closeJobModal();
+  render();
+});
+
+function openColModal(){ document.getElementById('colModalBackdrop').classList.add('open'); }
+function closeColModal(){
+  document.getElementById('colModalBackdrop').classList.remove('open');
+  document.getElementById('colNameInput').value = '';
+}
+document.getElementById('colCancelBtn').addEventListener('click', closeColModal);
+document.getElementById('colSaveBtn').addEventListener('click', () => {
+  const name = document.getElementById('colNameInput').value.trim().toUpperCase();
+  if (!name){ return; }
+  if (!state.columns.includes(name)){
+    state.columns.push(name);
+    saveState();
+  }
+  closeColModal();
+  render();
+});
+
+document.getElementById('exportBtn').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'arprint_job_tracker_export.json';
+  a.click();
+});
+
+render();
+</script>
+</body>
+</html>
