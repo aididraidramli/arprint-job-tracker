@@ -211,6 +211,7 @@
     <div id="deptList"></div>
     <button class="add-dept-btn" id="addDeptBtn">+ Tambah Department</button>
     <button class="admin-panel-btn" id="adminPanelBtn" style="display:none;">👤 Urus Pekerja (Admin)</button>
+    <button class="add-dept-btn" id="changePwBtn">🔒 Tukar Password</button>
   </div>
 
   <div class="main">
@@ -313,6 +314,20 @@
     <div style="margin-top:18px;" id="employeeListWrap"></div>
     <div class="modal-actions">
       <button class="btn-ghost" id="adminCloseBtn" style="flex:1;">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="pwModalBackdrop">
+  <div class="modal">
+    <h3>Tukar Password</h3>
+    <div class="field"><label>Password Semasa</label><input type="password" id="pwCurrentInput"></div>
+    <div class="field"><label>Password Baru</label><input type="password" id="pwNewInput" placeholder="Minimum 6 aksara"></div>
+    <div class="field"><label>Sahkan Password Baru</label><input type="password" id="pwConfirmInput"></div>
+    <div id="pwStatus" style="font-size:12.5px;margin-top:4px;min-height:16px;"></div>
+    <div class="modal-actions">
+      <button class="btn-ghost" id="pwCancelBtn">Batal</button>
+      <button class="btn" id="pwSaveBtn">Tukar Password</button>
     </div>
   </div>
 </div>
@@ -762,6 +777,50 @@ document.getElementById('empAddBtn').addEventListener('click', async () => {
     statusEl.style.color = '#ff8a8a';
     statusEl.textContent = 'Gagal: ' + e.message;
     await secondaryApp.delete();
+  }
+});
+
+// ---------- CHANGE PASSWORD (self-service, admin or staff) ----------
+document.getElementById('changePwBtn').addEventListener('click', () => {
+  document.getElementById('pwCurrentInput').value = '';
+  document.getElementById('pwNewInput').value = '';
+  document.getElementById('pwConfirmInput').value = '';
+  document.getElementById('pwStatus').textContent = '';
+  document.getElementById('pwModalBackdrop').classList.add('open');
+});
+document.getElementById('pwCancelBtn').addEventListener('click', () => {
+  document.getElementById('pwModalBackdrop').classList.remove('open');
+});
+document.getElementById('pwSaveBtn').addEventListener('click', async () => {
+  const statusEl = document.getElementById('pwStatus');
+  const currentPw = document.getElementById('pwCurrentInput').value;
+  const newPw = document.getElementById('pwNewInput').value;
+  const confirmPw = document.getElementById('pwConfirmInput').value;
+  statusEl.style.color = '#ff8a8a';
+  if (!currentPw || !newPw || !confirmPw){ statusEl.textContent = 'Isi semua medan.'; return; }
+  if (newPw.length < 6){ statusEl.textContent = 'Password baru minimum 6 aksara.'; return; }
+  if (newPw !== confirmPw){ statusEl.textContent = 'Password baru tak sepadan.'; return; }
+
+  statusEl.style.color = 'rgba(255,255,255,0.5)';
+  statusEl.textContent = 'Sedang tukar password...';
+  try {
+    const user = auth.currentUser;
+    const cred = firebase.auth.EmailAuthProvider.credential(user.email, currentPw);
+    await user.reauthenticateWithCredential(cred);
+    await user.updatePassword(newPw);
+    statusEl.style.color = '#8aff9e';
+    statusEl.textContent = 'Password berjaya ditukar!';
+    document.getElementById('pwCurrentInput').value = '';
+    document.getElementById('pwNewInput').value = '';
+    document.getElementById('pwConfirmInput').value = '';
+    setTimeout(() => document.getElementById('pwModalBackdrop').classList.remove('open'), 1200);
+  } catch(e){
+    statusEl.style.color = '#ff8a8a';
+    if (e.code === 'auth/wrong-password' || e.code === 'auth/invalid-credential'){
+      statusEl.textContent = 'Password semasa salah.';
+    } else {
+      statusEl.textContent = 'Gagal: ' + e.message;
+    }
   }
 });
 </script>
