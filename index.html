@@ -151,6 +151,10 @@
   }
   .modal .field textarea{resize:vertical;min-height:55px;}
   .thumb-preview{width:100%;height:120px;object-fit:cover;border-radius:9px;margin-top:8px;display:none;background:#0d1420;}
+  .file-preview-box{margin-top:8px;}
+  .file-preview-box img{width:100%;height:120px;object-fit:cover;border-radius:9px;background:#0d1420;display:block;}
+  .file-preview-box .file-chip{display:flex;align-items:center;gap:8px;background:#0d1420;border:1px solid var(--border);border-radius:9px;padding:9px 12px;font-size:12.5px;color:rgba(255,255,255,0.75);}
+  .file-preview-box .file-chip-icon{font-size:17px;}
   .modal-actions{display:flex;gap:10px;margin-top:18px;}
   .modal-actions .btn,.modal-actions .btn-ghost{flex:1;width:auto;}
 
@@ -237,9 +241,14 @@
     <div class="field"><label>Nama Job / Design</label><input type="text" id="jobTitleInput" placeholder="Contoh: Jersey Team Sakura"></div>
     <div class="field"><label>Customer</label><input type="text" id="jobCustomerInput" placeholder="Nama customer"></div>
     <div class="field">
-      <label>Gambar Design</label>
-      <input type="file" id="jobImageInput" accept="image/*">
-      <img id="jobImagePreview" class="thumb-preview">
+      <label>Fail / Gambar 1</label>
+      <input type="file" id="jobImageInput">
+      <div id="jobFilePreview1" class="file-preview-box"></div>
+    </div>
+    <div class="field">
+      <label>Fail / Gambar 2 (opsyenal)</label>
+      <input type="file" id="jobImageInput2">
+      <div id="jobFilePreview2" class="file-preview-box"></div>
     </div>
     <div class="field"><label>Stage</label><select id="jobStageInput"></select></div>
     <div class="field"><label>Deadline</label><input type="date" id="jobDeadlineInput"></div>
@@ -354,7 +363,8 @@ let activeDeptId = null;
 let activeBoardId = null;
 let openDeptIds = new Set();
 let editingJobId = null;
-let pendingImageData = null;
+let pendingFile1 = null;
+let pendingFile2 = null;
 let searchQuery = '';
 let unsubscribeState = null;
 
@@ -538,6 +548,41 @@ function renderMain(){
   sel.innerHTML = board.columns.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
 }
 
+function fileIconFor(type, name){
+  if (type && type.startsWith('image/')) return '🖼️';
+  if (type === 'application/pdf' || /\.pdf$/i.test(name||'')) return '📄';
+  if (/\.(docx?|rtf)$/i.test(name||'')) return '📝';
+  if (/\.(xlsx?|csv)$/i.test(name||'')) return '📊';
+  return '📎';
+}
+function renderFilePreviewBox(boxEl, fileObj){
+  boxEl.innerHTML = '';
+  if (!fileObj) return;
+  if (fileObj.type && fileObj.type.startsWith('image/')){
+    const img = document.createElement('img');
+    img.src = fileObj.data;
+    img.style.cursor = 'pointer';
+    img.title = 'Klik untuk buka saiz penuh';
+    img.addEventListener('click', () => window.open(fileObj.data, '_blank'));
+    boxEl.appendChild(img);
+  } else {
+    const chip = document.createElement('div');
+    chip.className = 'file-chip';
+    chip.style.cursor = 'pointer';
+    chip.title = 'Klik untuk buka fail';
+    chip.innerHTML = `<span class="file-chip-icon">${fileIconFor(fileObj.type, fileObj.name)}</span><span>${escapeHtml(fileObj.name || 'Fail')}</span>`;
+    chip.addEventListener('click', () => window.open(fileObj.data, '_blank'));
+    boxEl.appendChild(chip);
+  }
+}
+function renderJobThumb(job){
+  // Legacy jobs stored job.image as a plain data-url string (always an image).
+  const f1 = job.file1 || (job.image ? { data: job.image, type: 'image/*', name: '' } : null);
+  if (!f1) return '<div class="job-thumb-placeholder">NO FILE</div>';
+  if (f1.type && f1.type.startsWith('image/')) return `<img class="job-thumb" src="${f1.data}">`;
+  return `<div class="job-thumb-placeholder">${fileIconFor(f1.type, f1.name)} ${escapeHtml(f1.name || 'FILE')}</div>`;
+}
+
 function renderJobCard(job){
   const el = document.createElement('div');
   el.className = 'job-card';
@@ -548,12 +593,14 @@ function renderJobCard(job){
   let tagHtml = '';
   if (job.tag === 'urgent') tagHtml = '<span class="tag urgent">🔥 URGENT</span>';
   else if (job.tag === 'defect') tagHtml = '<span class="tag defect">⚠️ DEFECT</span>';
+  const f2 = job.file2;
   el.innerHTML = `
-    ${job.image ? `<img class="job-thumb" src="${job.image}">` : `<div class="job-thumb-placeholder">NO IMAGE</div>`}
+    ${renderJobThumb(job)}
     <div class="job-body">
       ${job.code ? `<div class="job-code">${escapeHtml(job.code)}</div>` : ''}
       <div class="job-title">${escapeHtml(job.title)}</div>
       ${job.customer ? `<div class="job-customer">${escapeHtml(job.customer)}</div>` : ''}
+      ${f2 ? `<div style="margin-bottom:8px;font-size:11.5px;color:rgba(255,255,255,0.45);">${fileIconFor(f2.type, f2.name)} ${escapeHtml(f2.name || 'Fail 2')}</div>` : ''}
       <div class="job-meta">${tagHtml}</div>
       <div class="job-footer">
         <span class="job-deadline ${overdue ? 'overdue' : ''}">${job.deadline ? '📅 '+job.deadline : 'Tiada deadline'}</span>
@@ -579,7 +626,8 @@ function renderJobCard(job){
 let jobCounter = 1940;
 function openJobModal(job, defaultStage){
   editingJobId = job ? job.id : null;
-  pendingImageData = job ? job.image : null;
+  pendingFile1 = job ? (job.file1 || (job.image ? { data: job.image, type: 'image/*', name: '' } : null)) : null;
+  pendingFile2 = job ? (job.file2 || null) : null;
   document.getElementById('jobModalTitle').textContent = job ? 'Edit Job' : 'Job Baru';
   document.getElementById('jobCodeInput').value = job ? (job.code || '') : ('OS' + (++jobCounter));
   document.getElementById('jobTitleInput').value = job ? job.title : '';
@@ -589,18 +637,27 @@ function openJobModal(job, defaultStage){
   document.getElementById('jobNotesInput').value = job ? (job.notes || '') : '';
   const board = getActiveBoard();
   document.getElementById('jobStageInput').value = job ? job.stage : (defaultStage || board.columns[0]);
-  const preview = document.getElementById('jobImagePreview');
-  if (pendingImageData){ preview.src = pendingImageData; preview.style.display = 'block'; } else { preview.style.display = 'none'; preview.src = ''; }
+  renderFilePreviewBox(document.getElementById('jobFilePreview1'), pendingFile1);
+  renderFilePreviewBox(document.getElementById('jobFilePreview2'), pendingFile2);
   document.getElementById('jobImageInput').value = '';
+  document.getElementById('jobImageInput2').value = '';
   document.getElementById('jobModalBackdrop').classList.add('open');
 }
-function closeJobModal(){ document.getElementById('jobModalBackdrop').classList.remove('open'); editingJobId = null; pendingImageData = null; }
-document.getElementById('jobImageInput').addEventListener('change', (e) => {
-  const file = e.target.files[0]; if (!file) return;
-  const reader = new FileReader();
-  reader.onload = (ev) => { pendingImageData = ev.target.result; const preview = document.getElementById('jobImagePreview'); preview.src = pendingImageData; preview.style.display = 'block'; };
-  reader.readAsDataURL(file);
-});
+function closeJobModal(){ document.getElementById('jobModalBackdrop').classList.remove('open'); editingJobId = null; pendingFile1 = null; pendingFile2 = null; }
+function wireFileInput(inputId, previewBoxId, setter){
+  document.getElementById(inputId).addEventListener('change', (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const fileObj = { data: ev.target.result, name: file.name, type: file.type };
+      setter(fileObj);
+      renderFilePreviewBox(document.getElementById(previewBoxId), fileObj);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+wireFileInput('jobImageInput', 'jobFilePreview1', (f) => { pendingFile1 = f; });
+wireFileInput('jobImageInput2', 'jobFilePreview2', (f) => { pendingFile2 = f; });
 document.getElementById('jobCancelBtn').addEventListener('click', closeJobModal);
 document.getElementById('newJobBtnTop').addEventListener('click', () => { const board = getActiveBoard(); if (!board){ alert('Pilih board dulu.'); return; } openJobModal(null); });
 document.getElementById('jobSaveBtn').addEventListener('click', () => {
@@ -615,9 +672,10 @@ document.getElementById('jobSaveBtn').addEventListener('click', () => {
   const notes = document.getElementById('jobNotesInput').value.trim();
   if (editingJobId){
     const job = board.jobs.find(j => j.id === editingJobId);
-    Object.assign(job, { title, code, customer, stage, deadline, tag, notes, image: pendingImageData });
+    Object.assign(job, { title, code, customer, stage, deadline, tag, notes, file1: pendingFile1, file2: pendingFile2, image: undefined });
+    delete job.image;
   } else {
-    board.jobs.push({ id: uid(), code, title, customer, stage, deadline, tag, notes, image: pendingImageData, createdAt: Date.now() });
+    board.jobs.push({ id: uid(), code, title, customer, stage, deadline, tag, notes, file1: pendingFile1, file2: pendingFile2, createdAt: Date.now() });
   }
   saveState(); closeJobModal();
 });
