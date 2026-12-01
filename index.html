@@ -548,6 +548,10 @@ function renderMain(){
   sel.innerHTML = board.columns.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
 }
 
+// ---------- CHUNKED FILE STORAGE (Firestore-only — works on free Spark plan, no Storage/Blaze needed) ----------
+const CHUNK_SIZE = 600000; // base64 chars per chunk doc — safely under Firestore's 1MiB document cap
+const fileCache = {}; // fileId -> full data-url string, cached for this session
+
 function fileIconFor(type, name){
   if (type && type.startsWith('image/')) return '🖼️';
   if (type === 'application/pdf' || /\.pdf$/i.test(name||'')) return '📄';
@@ -555,15 +559,77 @@ function fileIconFor(type, name){
   if (/\.(xlsx?|csv)$/i.test(name||'')) return '📊';
   return '📎';
 }
-function renderFilePreviewBox(boxEl, fileObj){
+function isImageType(type){ return !!(type && type.startsWith('image/')); }
+
+async function uploadFileChunked(file, onProgress){
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = async (ev) => {
+      try {
+        const dataUrl = ev.target.result;
+        const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+        const fileId = uid();
+        const chunkCount = Math.max(1, Math.ceil(base64.length / CHUNK_SIZE));
+        await db.collection('job_files').doc(fileId).set({ name: file.name, type: file.type, size: file.size, chunkCount, createdAt: Date.now() });
+        for (let i = 0; i < chunkCount; i++){
+          const chunkStr = base64.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+          const docId = String(i).padStart(5, '0');
+          await db.collection('job_files').doc(fileId).collection('chunks').doc(docId).set({ data: chunkStr });
+          if (onProgress) onProgress(i + 1, chunkCount);
+        }
+        fileCache[fileId] = dataUrl;
+        resolve({ fileId, name: file.name, type: file.type, size: file.size, chunked: true });
+      } catch(e){ reject(e); }
+    };
+    reader.onerror = () => reject(new Error('Gagal baca fail'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function fetchChunkedFileData(fileId){
+  if (fileCache[fileId]) return fileCache[fileId];
+  const metaDoc = await db.collection('job_files').doc(fileId).get();
+  if (!metaDoc.exists) return null;
+  const meta = metaDoc.data();
+  const chunksSnap = await db.collection('job_files').doc(fileId).collection('chunks').get();
+  const chunks = [];
+  chunksSnap.forEach(d => chunks.push({ id: d.id, data: d.data().data }));
+  chunks.sort((a, b) => (a.id < b.id ? -1 : 1));
+  const base64 = chunks.map(c => c.data).join('');
+  const dataUrl = `data:${meta.type};base64,${base64}`;
+  fileCache[fileId] = dataUrl;
+  return dataUrl;
+}
+
+async function deleteChunkedFile(fileId){
+  try {
+    const chunksSnap = await db.collection('job_files').doc(fileId).collection('chunks').get();
+    await Promise.all(chunksSnap.docs.map(d => d.ref.delete()));
+    await db.collection('job_files').doc(fileId).delete();
+  } catch(e){ console.warn('Gagal padam fail lama:', e); }
+}
+
+function openFileInNewTab(dataUrl){
+  // data: URLs are blocked by browsers for direct window.open navigation — use a Blob URL instead.
+  const header = dataUrl.slice(0, dataUrl.indexOf(','));
+  const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+  const mimeMatch = header.match(/data:(.*?);base64/);
+  const mime = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
+  const byteChars = atob(base64);
+  const byteNumbers = new Array(byteChars.length);
+  for (let i = 0; i < byteChars.length; i++) byteNumbers[i] = byteChars.charCodeAt(i);
+  const blob = new Blob([new Uint8Array(byteNumbers)], { type: mime });
+  window.open(URL.createObjectURL(blob), '_blank');
+}
+
+function renderFilePreviewReady(boxEl, fileObj, dataUrl){
   boxEl.innerHTML = '';
-  if (!fileObj) return;
-  if (fileObj.type && fileObj.type.startsWith('image/')){
+  if (isImageType(fileObj.type)){
     const img = document.createElement('img');
-    img.src = fileObj.data;
+    img.src = dataUrl;
     img.style.cursor = 'pointer';
     img.title = 'Klik untuk buka saiz penuh';
-    img.addEventListener('click', () => window.open(fileObj.data, '_blank'));
+    img.addEventListener('click', () => openFileInNewTab(dataUrl));
     boxEl.appendChild(img);
   } else {
     const chip = document.createElement('div');
@@ -571,16 +637,49 @@ function renderFilePreviewBox(boxEl, fileObj){
     chip.style.cursor = 'pointer';
     chip.title = 'Klik untuk buka fail';
     chip.innerHTML = `<span class="file-chip-icon">${fileIconFor(fileObj.type, fileObj.name)}</span><span>${escapeHtml(fileObj.name || 'Fail')}</span>`;
-    chip.addEventListener('click', () => window.open(fileObj.data, '_blank'));
+    chip.addEventListener('click', () => openFileInNewTab(dataUrl));
     boxEl.appendChild(chip);
+  }
+}
+function renderFilePreviewBox(boxEl, fileObj){
+  boxEl.innerHTML = '';
+  if (!fileObj) return;
+  if (fileObj.data){
+    renderFilePreviewReady(boxEl, fileObj, fileObj.data);
+  } else if (fileObj.chunked && fileObj.fileId){
+    boxEl.innerHTML = '<div class="file-chip">⏳ Memuatkan fail...</div>';
+    fetchChunkedFileData(fileObj.fileId).then(dataUrl => {
+      if (dataUrl) renderFilePreviewReady(boxEl, fileObj, dataUrl);
+      else boxEl.innerHTML = '<div class="file-chip">⚠️ Fail tak jumpa</div>';
+    });
   }
 }
 function renderJobThumb(job){
   // Legacy jobs stored job.image as a plain data-url string (always an image).
   const f1 = job.file1 || (job.image ? { data: job.image, type: 'image/*', name: '' } : null);
   if (!f1) return '<div class="job-thumb-placeholder">NO FILE</div>';
-  if (f1.type && f1.type.startsWith('image/')) return `<img class="job-thumb" src="${f1.data}">`;
-  return `<div class="job-thumb-placeholder">${fileIconFor(f1.type, f1.name)} ${escapeHtml(f1.name || 'FILE')}</div>`;
+  if (f1.data){
+    if (isImageType(f1.type)) return `<img class="job-thumb" src="${f1.data}">`;
+    return `<div class="job-thumb-placeholder">${fileIconFor(f1.type, f1.name)} ${escapeHtml(f1.name || 'FILE')}</div>`;
+  }
+  if (f1.chunked){
+    if (isImageType(f1.type)) return `<div class="job-thumb-placeholder job-thumb-loading" data-file-id="${f1.fileId}">⏳</div>`;
+    return `<div class="job-thumb-placeholder">${fileIconFor(f1.type, f1.name)} ${escapeHtml(f1.name || 'FILE')}</div>`;
+  }
+  return '<div class="job-thumb-placeholder">NO FILE</div>';
+}
+function hydrateJobCardThumb(el, job){
+  const f1 = job.file1;
+  if (!f1 || !f1.chunked || !isImageType(f1.type)) return;
+  const placeholder = el.querySelector('.job-thumb-loading');
+  if (!placeholder) return;
+  fetchChunkedFileData(f1.fileId).then(dataUrl => {
+    if (!dataUrl) return;
+    const img = document.createElement('img');
+    img.className = 'job-thumb';
+    img.src = dataUrl;
+    placeholder.replaceWith(img);
+  });
 }
 
 function renderJobCard(job){
@@ -616,9 +715,16 @@ function renderJobCard(job){
   el.addEventListener('click', (e) => { if (e.target.closest('.job-delete') || e.target.closest('.job-move')) return; openJobModal(job); });
   el.querySelector('.job-delete').addEventListener('click', (e) => {
     e.stopPropagation();
-    if (confirm('Padam job ni?')){ const board = getActiveBoard(); board.jobs = board.jobs.filter(j => j.id !== job.id); saveState(); }
+    if (confirm('Padam job ni?')){
+      const board = getActiveBoard();
+      board.jobs = board.jobs.filter(j => j.id !== job.id);
+      saveState();
+      if (job.file1 && job.file1.chunked) deleteChunkedFile(job.file1.fileId);
+      if (job.file2 && job.file2.chunked) deleteChunkedFile(job.file2.fileId);
+    }
   });
   el.querySelector('.job-move').addEventListener('click', (e) => { e.stopPropagation(); openMoveModal(job.id); });
+  hydrateJobCardThumb(el, job);
   return el;
 }
 
@@ -644,20 +750,26 @@ function openJobModal(job, defaultStage){
   document.getElementById('jobModalBackdrop').classList.add('open');
 }
 function closeJobModal(){ document.getElementById('jobModalBackdrop').classList.remove('open'); editingJobId = null; pendingFile1 = null; pendingFile2 = null; }
-function wireFileInput(inputId, previewBoxId, setter){
-  document.getElementById(inputId).addEventListener('change', (e) => {
+function wireFileInput(inputId, previewBoxId, getter, setter){
+  document.getElementById(inputId).addEventListener('change', async (e) => {
     const file = e.target.files[0]; if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const fileObj = { data: ev.target.result, name: file.name, type: file.type };
+    const boxEl = document.getElementById(previewBoxId);
+    const oldFile = getter();
+    boxEl.innerHTML = '<div class="file-chip">⏳ Sedang upload...</div>';
+    try {
+      const fileObj = await uploadFileChunked(file, (done, total) => {
+        if (total > 1) boxEl.innerHTML = `<div class="file-chip">⏳ Upload ${done}/${total}...</div>`;
+      });
       setter(fileObj);
-      renderFilePreviewBox(document.getElementById(previewBoxId), fileObj);
-    };
-    reader.readAsDataURL(file);
+      renderFilePreviewBox(boxEl, fileObj);
+      if (oldFile && oldFile.chunked && oldFile.fileId !== fileObj.fileId) deleteChunkedFile(oldFile.fileId);
+    } catch(err){
+      boxEl.innerHTML = `<div class="file-chip">⚠️ Gagal upload: ${escapeHtml(err.message)}</div>`;
+    }
   });
 }
-wireFileInput('jobImageInput', 'jobFilePreview1', (f) => { pendingFile1 = f; });
-wireFileInput('jobImageInput2', 'jobFilePreview2', (f) => { pendingFile2 = f; });
+wireFileInput('jobImageInput', 'jobFilePreview1', () => pendingFile1, (f) => { pendingFile1 = f; });
+wireFileInput('jobImageInput2', 'jobFilePreview2', () => pendingFile2, (f) => { pendingFile2 = f; });
 document.getElementById('jobCancelBtn').addEventListener('click', closeJobModal);
 document.getElementById('newJobBtnTop').addEventListener('click', () => { const board = getActiveBoard(); if (!board){ alert('Pilih board dulu.'); return; } openJobModal(null); });
 document.getElementById('jobSaveBtn').addEventListener('click', () => {
